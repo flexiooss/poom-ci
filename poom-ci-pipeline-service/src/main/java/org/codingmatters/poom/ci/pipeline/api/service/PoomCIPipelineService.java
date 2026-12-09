@@ -41,8 +41,9 @@ public class PoomCIPipelineService {
         MongoClient mongoClient = MongoProvider.fromEnv();
         String database = Env.mandatory(PIPELINES_DB).asString();
 
-        try(RepositoryLogStore logStore = new RepositoryLogStore(stagelogRepository(mongoClient, database))) {
-            PoomCIPipelineService service = new PoomCIPipelineService(api(logStore, mongoClient, database), port, host);
+        try(RepositoryLogStore logStore = new RepositoryLogStore(stagelogRepository(mongoClient, database));
+            PoomCIPipelinesApi api = api(logStore, mongoClient, database)) {
+            PoomCIPipelineService service = new PoomCIPipelineService(api, port, host);
             service.runtime().main();
         } catch (Exception e) {
             log.error("error terminating log store", e);

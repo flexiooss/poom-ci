@@ -12,13 +12,13 @@ import org.codingmatters.poom.containers.ApiContainerRuntimeBuilder;
 import org.codingmatters.poom.containers.runtime.netty.NettyApiContainerRuntime;
 import org.codingmatters.poomjobs.client.PoomjobsJobRegistryAPIClient;
 import org.codingmatters.poom.services.logging.CategorizedLogger;
-import org.codingmatters.poomjobs.api.JobCollectionPostResponse;
 import org.codingmatters.rest.api.Api;
 import org.codingmatters.rest.api.Processor;
 
-import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
 
-public class PoomCIPipelinesApi implements Api {
+public class PoomCIPipelinesApi implements Api, AutoCloseable {
 
     private static final String VERSION = Api.versionFrom(PoomCIPipelinesApi.class);
 
@@ -27,17 +27,21 @@ public class PoomCIPipelinesApi implements Api {
     private final PoomCIRepository repository;
     private final String apiPath;
     private final JsonFactory jsonFactory;
-    private final PoomjobsJobRegistryAPIClient jobRegistryAPIClient;
+    private final PipelineJobCreator jobCreator;
 
     private PoomCIPipelineAPIHandlers handlers;
     private PoomCIPipelineAPIProcessor processor;
 
 
     public PoomCIPipelinesApi(PoomCIRepository repository, String apiPath, JsonFactory jsonFactory, PoomjobsJobRegistryAPIClient jobRegistryAPIClient) {
+        this(repository, apiPath, jsonFactory, jobRegistryAPIClient, PipelineJobCreator.DEFAULT_RETRY_DELAYS);
+    }
+
+    public PoomCIPipelinesApi(PoomCIRepository repository, String apiPath, JsonFactory jsonFactory, PoomjobsJobRegistryAPIClient jobRegistryAPIClient, List<Duration> jobCreationRetryDelays) {
         this.repository = repository;
         this.apiPath = apiPath;
         this.jsonFactory = jsonFactory;
-        this.jobRegistryAPIClient = jobRegistryAPIClient;
+        this.jobCreator = new PipelineJobCreator(jobRegistryAPIClient, jobCreationRetryDelays);
 
         this.handlers = new PoomCIPipelineAPIHandlers.Builder()
                 .githubTriggersPostHandler(new GithubTriggerCreation(this.repository, this::triggerCreated))
@@ -70,25 +74,15 @@ public class PoomCIPipelinesApi implements Api {
 
 
     private void pipelineCreated(Pipeline pipeline) {
-        try {
-            String name = pipeline.trigger().type().name().toLowerCase().replaceAll("_", "-") + "-pipeline";
-            JobCollectionPostResponse response = this.jobRegistryAPIClient.jobCollection().post(req -> req
-                    .accountId("poom-ci")
-                    .payload(jobCreation -> jobCreation
-                            .category("poom-ci")
-                            .name(name)
-                            .arguments(pipeline.id())
-                    )
-            );
-            if(response.opt().status201().isPresent()) {
-                log.audit().info("successfully created job for pipeline {}", pipeline.id());
-            } else {
-                log.error("error while posting job for pipeline {} : {}", pipeline.id(), response);
-            }
-        } catch (IOException e) {
-            log.error(String.format("error while calling job registry for pipeline %s", pipeline.id()), e);
-        }
+        // asynchrone : la requête de création n'attend pas le job registry ni ses tentatives
+        this.jobCreator.createJob(pipeline);
     }
+
+    @Override
+    public void close() {
+        this.jobCreator.close();
+    }
+
     private void triggerCreated(PipelineTrigger pipelineTrigger) {
         this.handlers.pipelinesPostHandler().apply(PipelinesPostRequest.builder()
                 .payload(pipelineTrigger)
