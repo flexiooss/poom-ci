@@ -21,7 +21,7 @@
 
     <properties>
         <flexio-commons.version>1.302.0</flexio-commons.version>
-        <poomjobs.version>1.334.0</poomjobs.version>
+        <poomjobs.version>1.335.0</poomjobs.version>
     </properties>
 
     <licenses>
