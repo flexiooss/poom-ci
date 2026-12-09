@@ -11,6 +11,7 @@ import org.codingmatters.poomjobs.client.PoomjobsJobRegistryAPIHandlersClient;
 import org.codingmatters.poomjobs.api.JobCollectionPostRequest;
 import org.codingmatters.poomjobs.api.JobCollectionPostResponse;
 import org.codingmatters.poomjobs.api.PoomjobsJobRegistryAPIHandlers;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -52,6 +53,8 @@ public class PoomCIPipelinesApiTest extends AbstractPoomCITest {
                 .opt().status201().xEntityId()
                 .orElseThrow(() -> new AssertionError("pipeline post failed : " + response));
 
+        // le job est posté de façon asynchrone
+        eventually.assertThat(() -> lastJobPost.get() != null, is(true));
         assertThat(lastJobPost.get().accountId(), is("poom-ci"));
         assertThat(lastJobPost.get().payload().category(), is("poom-ci"));
         assertThat(lastJobPost.get().payload().name(), is("github-push-pipeline"));
@@ -70,5 +73,10 @@ public class PoomCIPipelinesApiTest extends AbstractPoomCITest {
                 this.repository().pipelineRepository().all(0, 1).get(0).value().trigger(),
                 is(PipelineTrigger.builder().type(PipelineTrigger.Type.GITHUB_PUSH).triggerId(triggerId).name("none (just-triggered-null) triggered by push from : ").build())
         );
+    }
+
+    @After
+    public void closeApi() {
+        this.api.close();
     }
 }

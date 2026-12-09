@@ -27,6 +27,7 @@ import org.codingmatters.poomjobs.service.PoomjobsJobRegistryAPI;
 import org.codingmatters.poomjobs.service.PoomjobsRunnerRegistryAPI;
 import org.codingmatters.poomjobs.service.api.PoomjobsJobRegistryAPIProcessor;
 import org.codingmatters.poomjobs.service.api.PoomjobsRunnerRegistryAPIProcessor;
+import org.codingmatters.poomjobs.service.cleaners.RunnerRegistryMaintenance;
 import org.codingmatters.rest.api.Api;
 import org.codingmatters.rest.api.Processor;
 import org.codingmatters.rest.api.client.okhttp.HttpClientWrapper;
@@ -36,6 +37,7 @@ import org.codingmatters.rest.undertow.CdmHttpUndertowHandler;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class PoomCIApisService {
@@ -53,7 +55,16 @@ public class PoomCIApisService {
                 runnable -> new Thread(runnable, "client-pool-thread-" + threadIndex.getAndIncrement())
         );
 
-        PoomjobsRunnerRegistryAPI runnerRegistryAPI = runnerRegistryAPI(jsonFactory);
+        Repository<RunnerValue, RunnerQuery> runnerRepository = runnerRepository();
+        PoomjobsRunnerRegistryAPI runnerRegistryAPI = new PoomjobsRunnerRegistryAPI(runnerRepository, jsonFactory);
+
+        /* expiration des runners qui ne pinguent plus et suppression des runners DISCONNECTED anciens */
+        ScheduledExecutorService maintenanceScheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "runner-registry-maintenance");
+            thread.setDaemon(true);
+            return thread;
+        });
+        RunnerRegistryMaintenance.withDefaults(runnerRepository).start(maintenanceScheduler);
         PoomjobsRunnerRegistryAPIHandlersClient runnerRegistryClient = new PoomjobsRunnerRegistryAPIHandlersClient(
                 runnerRegistryAPI.handlers(),
                 clientPool
@@ -67,17 +78,15 @@ public class PoomCIApisService {
         runtime.main();
     }
 
-    static public PoomjobsRunnerRegistryAPI runnerRegistryAPI(JsonFactory jsonFactory) {
-        Repository<RunnerValue, RunnerQuery> runnerRepository;
+    static public Repository<RunnerValue, RunnerQuery> runnerRepository() {
         if(MongoProvider.isAvailable()) {
-            runnerRepository = RunnerRepository.createMongo(
+            return RunnerRepository.createMongo(
                     MongoProvider.fromEnv(),
                     Env.optional("JOBS_DATABASE").orElse(new Env.Var("ci_jobs")).asString()
             );
         } else {
-            runnerRepository = RunnerRepository.createInMemory();
+            return RunnerRepository.createInMemory();
         }
-        return new PoomjobsRunnerRegistryAPI(runnerRepository, jsonFactory);
     }
 
     static public Api jobRegistryAPI(
