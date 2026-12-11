@@ -26,8 +26,15 @@ public class PoomCIJobProcessorFactory implements JobProcessor.Factory {
     private final KeyStore keystore;
     private final char[] keypass;
     private final JsonFactory jsonFactory;
+    private final String runnerCallback;
 
     public PoomCIJobProcessorFactory(PoomCIPipelineAPIClient pipelineClient, YAMLFactory yamlFactory, KeyStore keystore, char[] keypass, JsonFactory jsonFactory) {
+        this(pipelineClient, yamlFactory, keystore, keypass, jsonFactory, null);
+    }
+
+    /** @param runnerCallback URL de callback du runner, inscrite sur les pipelines qu'il exécute */
+    public PoomCIJobProcessorFactory(PoomCIPipelineAPIClient pipelineClient, YAMLFactory yamlFactory, KeyStore keystore, char[] keypass, JsonFactory jsonFactory, String runnerCallback) {
+        this.runnerCallback = runnerCallback;
         this.pipelineClient = pipelineClient;
         this.yamlFactory = yamlFactory;
         this.keystore = keystore;
@@ -38,9 +45,9 @@ public class PoomCIJobProcessorFactory implements JobProcessor.Factory {
     @Override
     public JobProcessor createFor(Job job, JobProcessor.JobMonitor monitor) {
         if(this.hasTriggerType(PipelineTrigger.Type.GITHUB_PUSH, job)) {
-            return new PipelineJobProcessor(job, new GithubPipelineContextProvider(this.pipelineClient, this.yamlFactory), this::shellExecutor, this.pipelineClient);
+            return new PipelineJobProcessor(job, new GithubPipelineContextProvider(this.pipelineClient, this.yamlFactory), this::shellExecutor, this.pipelineClient, this.runnerCallback);
         } else if(this.hasTriggerType(PipelineTrigger.Type.UPSTREAM_BUILD, job)) {
-            return new PipelineJobProcessor(job, new DownstreamPipelineContextProvider(this.pipelineClient, this.yamlFactory), this::shellExecutor, this.pipelineClient);
+            return new PipelineJobProcessor(job, new DownstreamPipelineContextProvider(this.pipelineClient, this.yamlFactory), this::shellExecutor, this.pipelineClient, this.runnerCallback);
         }
         return null;
     }

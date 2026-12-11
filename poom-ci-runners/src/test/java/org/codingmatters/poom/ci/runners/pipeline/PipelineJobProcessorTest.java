@@ -333,4 +333,28 @@ public class PipelineJobProcessorTest {
         assertThat(job.status().run(), is(Status.Run.DONE));
         assertThat(job.status().exit(), is(Status.Exit.SUCCESS));
     }
+
+    @Test
+    public void givenJobWithRunner__thenRunningPatchCarriesRunner() throws Exception {
+        Job job = this.job().withRunner(org.codingmatters.poomjobs.api.types.JobRunnerMetaData.builder().runnerId("runner-42").build());
+
+        new PipelineJobProcessor(job, this.testContextProvider, this::testExecutor, this.pipelineClient, "http://10.0.0.1:56859").process();
+
+        assertThat(this.pipelinePatchCalls.get(0).payload(), is(PipelineTermination.builder()
+                .run(PipelineTermination.Run.RUNNING)
+                .runner(runner -> runner.id("runner-42").callback("http://10.0.0.1:56859"))
+                .build()));
+        assertThat(this.executedStages, contains("stage1", "stage2"));
+    }
+
+    @Test
+    public void givenJobWithoutRunner__thenRunningPatchHasNoRunner() throws Exception {
+        Job job = new PipelineJobProcessor(this.job(), this.testContextProvider, this::testExecutor, this.pipelineClient, "http://10.0.0.1:56859").process();
+
+        assertThat(this.pipelinePatchCalls.get(0).payload(), is(PipelineTermination.builder()
+                .run(PipelineTermination.Run.RUNNING)
+                .runner(runner -> runner.callback("http://10.0.0.1:56859"))
+                .build()));
+        assertThat(job.status().exit(), is(Status.Exit.SUCCESS));
+    }
 }
