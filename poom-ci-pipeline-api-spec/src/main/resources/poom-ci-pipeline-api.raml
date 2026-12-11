@@ -112,6 +112,8 @@ types:
                started: datetime-only
                finished: datetime-only
          trigger: PipelineTrigger
+         # version du dépôt construit (flexio-flow.yml), relevée par le runner après le checkout
+         version: string
 
    PipelineTermination:
       type: object
@@ -120,6 +122,8 @@ types:
             enum: [RUNNING, DONE]
          exit:
             enum: [SUCCESS, FAILURE]
+         # version du dépôt construit ; absente, la version enregistrée est conservée
+         version: string
 
    PipelineTrigger:
       type: object

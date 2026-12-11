@@ -51,6 +51,36 @@ public class PipelineUpdateTest extends AbstractPoomCITest {
     }
 
     @Test
+    public void givenPipelineIsRunning__whenPatchingRunningWithVersion__thenVersionStored() throws Exception {
+        Status200 response = this.handler.apply(PipelinePatchRequest.builder()
+                .pipelineId(this.runningPipelineId)
+                .payload(termination -> termination.run(PipelineTermination.Run.RUNNING).version("1.9.0-dev"))
+                .build())
+                .opt().status200()
+                .orElseThrow(() -> new AssertionError("should have a 200"));
+
+        assertThat(response.payload().version(), is("1.9.0-dev"));
+        assertThat(response.payload().status().run(), is(Status.Run.RUNNING));
+        assertThat(this.repository().pipelineRepository().retrieve(this.runningPipelineId).value().version(), is("1.9.0-dev"));
+    }
+
+    @Test
+    public void givenPipelineHasVersion__whenTerminating__thenVersionKept() throws Exception {
+        Entity<Pipeline> pipe = this.repository().pipelineRepository().retrieve(this.runningPipelineId);
+        this.repository().pipelineRepository().update(pipe, pipe.value().withVersion("1.8.0"));
+
+        Status200 response = this.handler.apply(PipelinePatchRequest.builder()
+                .pipelineId(this.runningPipelineId)
+                .payload(termination -> termination.exit(PipelineTermination.Exit.SUCCESS))
+                .build())
+                .opt().status200()
+                .orElseThrow(() -> new AssertionError("should have a 200"));
+
+        assertThat(response.payload().version(), is("1.8.0"));
+        assertThat(this.repository().pipelineRepository().retrieve(this.runningPipelineId).value().version(), is("1.8.0"));
+    }
+
+    @Test
     public void givenPipelineIsRunning__whenPatching__thenStatusUpdated() {
         Status200 response = this.handler.apply(PipelinePatchRequest.builder()
                 .pipelineId(this.runningPipelineId)

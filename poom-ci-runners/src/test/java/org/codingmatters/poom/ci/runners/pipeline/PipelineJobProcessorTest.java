@@ -16,6 +16,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import java.io.File;
 import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -60,10 +61,16 @@ public class PipelineJobProcessorTest {
 
     private final List<PipelinePatchRequest> pipelinePatchCalls = Collections.synchronizedList(new LinkedList<>());
     private final java.util.concurrent.atomic.AtomicBoolean failRunningPatch = new java.util.concurrent.atomic.AtomicBoolean(false);
+    private final java.util.concurrent.atomic.AtomicBoolean failVersionPatch = new java.util.concurrent.atomic.AtomicBoolean(false);
     private final java.util.concurrent.atomic.AtomicBoolean failExitPatch = new java.util.concurrent.atomic.AtomicBoolean(false);
     private PipelinePatchResponse pipelinePatch(PipelinePatchRequest request) {
         pipelinePatchCalls.add(request);
         if (this.failRunningPatch.get() && request.payload().exit() == null) {
+            return PipelinePatchResponse.builder()
+                    .status500(status -> status.payload(error -> error.code(org.codingmatters.poom.ci.pipeline.api.types.Error.Code.UNEXPECTED_ERROR)))
+                    .build();
+        }
+        if (this.failVersionPatch.get() && request.payload().version() != null) {
             return PipelinePatchResponse.builder()
                     .status500(status -> status.payload(error -> error.code(org.codingmatters.poom.ci.pipeline.api.types.Error.Code.UNEXPECTED_ERROR)))
                     .build();
@@ -291,5 +298,39 @@ public class PipelineJobProcessorTest {
 
         assertThat(this.pipelinePatchCalls, hasSize(2));
         assertThat(this.pipelinePatchCalls.get(1).payload().exit(), is(PipelineTermination.Exit.FAILURE));
+    }
+
+    private final PipelineContext.PipelineContextProvider flexioFlowProvider = (pipelineId, trigger) -> {
+        File sources = dir.newFolder();
+        java.nio.file.Files.writeString(new File(sources, "flexio-flow.yml").toPath(), "level: dev\nversion: 1.9.0\n");
+        return new PipelineContext(
+                PipelineVariables.builder().pipelineId(pipelineId).repository("repo").branch("develop").changeset("1234567890").build(),
+                Pipeline.builder().stages(stage -> stage.name("stage1")).build(),
+                dir.newFolder(), sources);
+    };
+
+    @Test
+    public void givenFlexioFlowFile__thenVersionPatchedAfterRunning() throws Exception {
+        Job job = new PipelineJobProcessor(this.job(), this.flexioFlowProvider, this::testExecutor, this.pipelineClient).process();
+
+        assertThat(this.pipelinePatchCalls, hasSize(3));
+        assertThat(this.pipelinePatchCalls.get(0).payload(), is(PipelineTermination.builder().run(PipelineTermination.Run.RUNNING).build()));
+        assertThat(this.pipelinePatchCalls.get(1).payload(), is(PipelineTermination.builder().run(PipelineTermination.Run.RUNNING).version("1.9.0-dev").build()));
+        assertThat(this.pipelinePatchCalls.get(2).payload(), is(PipelineTermination.builder().exit(PipelineTermination.Exit.SUCCESS).build()));
+        assertThat(this.executedStages, contains("stage1"));
+        assertThat(job.status().run(), is(Status.Run.DONE));
+        assertThat(job.status().exit(), is(Status.Exit.SUCCESS));
+    }
+
+    @Test
+    public void givenVersionPatchFails__thenPipelineRunsNormally() throws Exception {
+        this.failVersionPatch.set(true);
+
+        Job job = new PipelineJobProcessor(this.job(), this.flexioFlowProvider, this::testExecutor, this.pipelineClient).process();
+
+        assertThat(this.executedStages, contains("stage1"));
+        assertThat(this.pipelinePatchCalls.get(this.pipelinePatchCalls.size() - 1).payload(), is(PipelineTermination.builder().exit(PipelineTermination.Exit.SUCCESS).build()));
+        assertThat(job.status().run(), is(Status.Run.DONE));
+        assertThat(job.status().exit(), is(Status.Exit.SUCCESS));
     }
 }

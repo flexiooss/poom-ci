@@ -63,6 +63,8 @@ public class PipelineJobProcessor implements JobProcessor {
             throw e;
         }
 
+        // version du dépôt (flexio-flow), quand les sources en ont une ; sans effet sur la pipeline
+        FlexioFlowVersion.read(context.sources()).ifPresent(version -> this.notifyVersion(pipelineId, version));
 
         PipelineExecutor executor = this.pipelineExecutorProvider.forContext(context);
 
@@ -122,6 +124,20 @@ public class PipelineJobProcessor implements JobProcessor {
     private PipelineContext initializeContext(String pipelineId) throws JobProcessingException, NotAPipelineContextException {
         PipelineTrigger trigger = this.retrievePipelineTrigger(pipelineId);
         return this.createContext(pipelineId, trigger);
+    }
+
+    private void notifyVersion(String pipelineId, String version) {
+        try {
+            PipelinePatchResponse response = this.pipelineAPIClient.pipelines().pipeline().patch(PipelinePatchRequest.builder()
+                    .pipelineId(pipelineId)
+                    .payload(PipelineTermination.builder().run(PipelineTermination.Run.RUNNING).version(version).build())
+                    .build());
+            if (!response.opt().status200().isPresent()) {
+                log.warn("couldn't set pipeline {} version to {}, response was : {}", pipelineId, version, response);
+            }
+        } catch (IOException | RuntimeException e) {
+            log.warn("couldn't set pipeline " + pipelineId + " version, cannot access pipeline service", e);
+        }
     }
 
     private void updatePipelineStatusToRunning(String pipelineId) throws JobProcessingException {
