@@ -105,6 +105,8 @@ public class PoomCIRunner {
             // RunnerService lit l'URL de callback dans SERVICE_URL ; GenericRunner la dérivait de l'hôte et du port.
             System.setProperty("service.url", String.format("http://%s:%s", this.host, this.port));
         }
+        // l'URL publiée au registre, inscrite aussi sur les pipelines exécutées (elle désigne la machine)
+        String callback = Env.optional(Env.SERVICE_URL).map(Env.Var::asString).orElse(String.format("http://%s:%s", this.host, this.port));
 
         return RunnerService.setup()
                 .jobs("poom-ci", new String[]{
@@ -115,7 +117,8 @@ public class PoomCIRunner {
                         yamlFactory,
                         this.keystore,
                         this.keypass,
-                        jsonFactory))
+                        jsonFactory,
+                        callback))
                 .clients(runnerRegistryApi, jobRegistryAPIClient)
                 .concurrency(this.workerPoolSize)
                 .endpoint(this.host, this.port)

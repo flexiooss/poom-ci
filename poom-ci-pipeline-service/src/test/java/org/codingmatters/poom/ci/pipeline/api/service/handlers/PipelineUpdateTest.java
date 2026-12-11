@@ -81,6 +81,38 @@ public class PipelineUpdateTest extends AbstractPoomCITest {
     }
 
     @Test
+    public void givenPipelineIsRunning__whenPatchingRunningWithRunner__thenRunnerStored() throws Exception {
+        Status200 response = this.handler.apply(PipelinePatchRequest.builder()
+                .pipelineId(this.runningPipelineId)
+                .payload(termination -> termination.run(PipelineTermination.Run.RUNNING)
+                        .runner(runner -> runner.id("runner-1").callback("http://10.0.0.1:56859")))
+                .build())
+                .opt().status200()
+                .orElseThrow(() -> new AssertionError("should have a 200"));
+
+        assertThat(response.payload().runner().id(), is("runner-1"));
+        assertThat(response.payload().runner().callback(), is("http://10.0.0.1:56859"));
+        assertThat(this.repository().pipelineRepository().retrieve(this.runningPipelineId).value().runner().callback(), is("http://10.0.0.1:56859"));
+    }
+
+    @Test
+    public void givenPipelineHasRunner__whenTerminating__thenRunnerKept() throws Exception {
+        Entity<Pipeline> pipe = this.repository().pipelineRepository().retrieve(this.runningPipelineId);
+        this.repository().pipelineRepository().update(pipe, pipe.value().withRunner(
+                org.codingmatters.poom.ci.pipeline.api.types.PipelineRunner.builder().id("runner-1").callback("http://10.0.0.1:56859").build()));
+
+        Status200 response = this.handler.apply(PipelinePatchRequest.builder()
+                .pipelineId(this.runningPipelineId)
+                .payload(termination -> termination.exit(PipelineTermination.Exit.SUCCESS))
+                .build())
+                .opt().status200()
+                .orElseThrow(() -> new AssertionError("should have a 200"));
+
+        assertThat(response.payload().runner().id(), is("runner-1"));
+        assertThat(this.repository().pipelineRepository().retrieve(this.runningPipelineId).value().runner().id(), is("runner-1"));
+    }
+
+    @Test
     public void givenPipelineIsRunning__whenPatching__thenStatusUpdated() {
         Status200 response = this.handler.apply(PipelinePatchRequest.builder()
                 .pipelineId(this.runningPipelineId)

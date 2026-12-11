@@ -3,6 +3,7 @@ package org.codingmatters.poom.ci.runners.pipeline;
 import org.codingmatters.poom.ci.pipeline.api.PipelineGetResponse;
 import org.codingmatters.poom.ci.pipeline.api.PipelinePatchRequest;
 import org.codingmatters.poom.ci.pipeline.api.PipelinePatchResponse;
+import org.codingmatters.poom.ci.pipeline.api.types.PipelineRunner;
 import org.codingmatters.poom.ci.pipeline.api.types.PipelineTermination;
 import org.codingmatters.poom.ci.pipeline.api.types.PipelineTrigger;
 import org.codingmatters.poom.ci.pipeline.api.types.StageTermination;
@@ -30,12 +31,22 @@ public class PipelineJobProcessor implements JobProcessor {
     private final PipelineContext.PipelineContextProvider pipelineContextProvider;
     private final PipelineExecutor.PipelineExecutorProvider pipelineExecutorProvider;
     private final PoomCIPipelineAPIClient pipelineAPIClient;
+    private final String runnerCallback;
 
     public PipelineJobProcessor(Job job, PipelineContext.PipelineContextProvider pipelineContextProvider, PipelineExecutor.PipelineExecutorProvider pipelineExecutorProvider, PoomCIPipelineAPIClient pipelineAPIClient) {
+        this(job, pipelineContextProvider, pipelineExecutorProvider, pipelineAPIClient, null);
+    }
+
+    /**
+     * @param runnerCallback URL de callback du runner (sa machine), inscrite sur la pipeline avec l'id du runner
+     *                       que porte le job ; nulle, seul l'id est inscrit
+     */
+    public PipelineJobProcessor(Job job, PipelineContext.PipelineContextProvider pipelineContextProvider, PipelineExecutor.PipelineExecutorProvider pipelineExecutorProvider, PoomCIPipelineAPIClient pipelineAPIClient, String runnerCallback) {
         this.job = job;
         this.pipelineContextProvider = pipelineContextProvider;
         this.pipelineExecutorProvider = pipelineExecutorProvider;
         this.pipelineAPIClient = pipelineAPIClient;
+        this.runnerCallback = runnerCallback;
     }
 
     @Override
@@ -140,10 +151,19 @@ public class PipelineJobProcessor implements JobProcessor {
         }
     }
 
+    /** Le runner qui exécute la pipeline : id lu dans le job (posé à sa réservation), callback de la machine ; null si aucun n'est connu. */
+    private PipelineRunner runner() {
+        String runnerId = this.job.opt().runner().runnerId().orElse(null);
+        if (runnerId == null && this.runnerCallback == null) {
+            return null;
+        }
+        return PipelineRunner.builder().id(runnerId).callback(this.runnerCallback).build();
+    }
+
     private void updatePipelineStatusToRunning(String pipelineId) throws JobProcessingException {
         try {
             PipelinePatchResponse response = this.pipelineAPIClient.pipelines().pipeline().patch(PipelinePatchRequest.builder()
-                    .pipelineId(pipelineId).payload(PipelineTermination.builder().run(PipelineTermination.Run.RUNNING).build())
+                    .pipelineId(pipelineId).payload(PipelineTermination.builder().run(PipelineTermination.Run.RUNNING).runner(this.runner()).build())
                     .build());
             if(! response.opt().status200().isPresent()) {
                 throw new JobProcessingException("failed updating pipeline status to running, response was : " + response);

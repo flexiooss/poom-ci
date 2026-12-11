@@ -111,6 +111,25 @@ public class PipelinesBrowsingMongoFilterTest {
     }
 
     @Test
+    public void givenPipelinesWithRunners__whenFilteringOnRunnerIdAndCallback__thenFiltered() throws Exception {
+        this.withRunner("MY-FLEXIO-APP", "runner-1", "http://10.0.0.1:56859");
+        this.withRunner("flexio-commons", "runner-0", "http://10.0.0.1:56859");
+        this.withRunner("Flexio-Services", "runner-2", "http://10.0.0.2:56859");
+
+        assertThat(this.names("runner.id == 'runner-1' && status.run == 'RUNNING'", null), contains("MY-FLEXIO-APP"));
+        assertThat(this.names("runner.callback == 'http://10.0.0.1:56859'", null), containsInAnyOrder("MY-FLEXIO-APP", "flexio-commons"));
+        assertThat(this.names("runner.id == 'runner-0' && status.run == 'RUNNING'", null), is(empty()));
+    }
+
+    private void withRunner(String name, String id, String callback) throws Exception {
+        org.codingmatters.poom.services.domain.entities.Entity<Pipeline> pipeline = this.repository.pipelineRepository()
+                .search(org.codingmatters.poom.services.domain.property.query.PropertyQuery.builder().filter("name == '" + name + "'").build(), 0, 0)
+                .get(0);
+        this.repository.pipelineRepository().update(pipeline, pipeline.value().withRunner(
+                org.codingmatters.poom.ci.pipeline.api.types.PipelineRunner.builder().id(id).callback(callback).build()));
+    }
+
+    @Test
     public void givenDateLiterals__whenComparing__thenFiltered() throws Exception {
         assertThat(this.names("status.triggered > 2026-11-25T00:00:00", null),
                 containsInAnyOrder("MY-FLEXIO-APP", "poom-ci", "codingmatters-rest"));
