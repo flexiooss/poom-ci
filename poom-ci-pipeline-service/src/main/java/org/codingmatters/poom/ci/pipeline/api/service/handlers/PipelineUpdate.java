@@ -47,11 +47,13 @@ public class PipelineUpdate implements Function<PipelinePatchRequest, PipelinePa
             Status.Run runStatus = Status.Run.valueOf(request.opt().payload().run().orElse(PipelineTermination.Run.DONE).name());
             Status.Exit exitStatus = request.opt().payload().exit().isPresent() ? Status.Exit.valueOf(request.payload().exit().name()) : null;
 
+            // une version absente du corps ne remplace pas celle déjà enregistrée
+            String version = request.opt().payload().version().orElse(entity.value().version());
             Entity<Pipeline> updated = this.pipelineRepository.update(entity, entity.value().withStatus(entity.value().status()
                     .withRun(runStatus)
                     .withExit(exitStatus)
                     .withFinished(UTC.now())
-            ));
+            ).withVersion(version));
 
             log.audit().info("pipeline {} done with exit status {}", request.pipelineId(), request.payload().exit());
             return PipelinePatchResponse.builder()
