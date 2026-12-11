@@ -6,6 +6,7 @@ import org.codingmatters.poom.ci.pipeline.api.service.repository.PoomCIRepositor
 import org.codingmatters.poom.ci.pipeline.api.service.storage.PipelineQuery;
 import org.codingmatters.poom.ci.pipeline.api.types.Error;
 import org.codingmatters.poom.ci.pipeline.api.types.Pipeline;
+import org.codingmatters.poom.ci.pipeline.api.types.PipelineRunner;
 import org.codingmatters.poom.ci.pipeline.api.types.PipelineTermination;
 import org.codingmatters.poom.ci.pipeline.api.types.pipeline.Status;
 import org.codingmatters.poom.services.domain.exceptions.RepositoryException;
@@ -49,11 +50,13 @@ public class PipelineUpdate implements Function<PipelinePatchRequest, PipelinePa
 
             // une version absente du corps ne remplace pas celle déjà enregistrée
             String version = request.opt().payload().version().orElse(entity.value().version());
+            // de même pour le runner
+            PipelineRunner runner = request.opt().payload().runner().orElse(entity.value().runner());
             Entity<Pipeline> updated = this.pipelineRepository.update(entity, entity.value().withStatus(entity.value().status()
                     .withRun(runStatus)
                     .withExit(exitStatus)
                     .withFinished(UTC.now())
-            ).withVersion(version));
+            ).withVersion(version).withRunner(runner));
 
             log.audit().info("pipeline {} done with exit status {}", request.pipelineId(), request.payload().exit());
             return PipelinePatchResponse.builder()

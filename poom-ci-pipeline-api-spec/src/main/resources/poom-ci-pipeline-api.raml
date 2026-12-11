@@ -114,6 +114,8 @@ types:
          trigger: PipelineTrigger
          # version du dépôt construit (flexio-flow.yml), relevée par le runner après le checkout
          version: string
+         # runner qui exécute (ou a exécuté) la pipeline, inscrit par le runner au passage RUNNING
+         runner: PipelineRunner
 
    PipelineTermination:
       type: object
@@ -124,6 +126,16 @@ types:
             enum: [SUCCESS, FAILURE]
          # version du dépôt construit ; absente, la version enregistrée est conservée
          version: string
+         # runner de la pipeline ; absent, le runner enregistré est conservé
+         runner: PipelineRunner
+
+   PipelineRunner:
+      type: object
+      properties:
+         # identifiant du runner dans le registre de poom-jobs (change à chaque redémarrage)
+         id: string
+         # URL de callback du runner : identifie la machine
+         callback: string
 
    PipelineTrigger:
       type: object
